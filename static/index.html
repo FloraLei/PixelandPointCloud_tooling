@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>车辆标注与像素尺寸测量系统</title>
+    <!-- Google Fonts for premium typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Three.js Import map -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+    <!-- Load 3D viewer ES6 module -->
+    <script type="module" src="pcd_viewer.js"></script>
+    
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Top Navigation Header -->
+        <header class="app-header">
+            <div class="logo">
+                <i class="fa-solid fa-car-side logo-icon"></i>
+                <div class="logo-text">
+                    <h1>PixelReference</h1>
+                    <span>车辆检测与像素级测量工具</span>
+                </div>
+            </div>
+            <div class="active-image-info">
+                <span id="current-image-name">未选择图片</span>
+                <span class="badge" id="image-index-badge">0 / 0</span>
+            </div>
+            <div class="header-actions">
+                <button id="save-btn" class="btn btn-primary" title="保存当前标注 (Ctrl+S)">
+                    <i class="fa-solid fa-floppy-disk"></i> 保存标注
+                </button>
+                <button id="export-yolo-btn" class="btn btn-secondary" title="导出为 YOLO txt 标签文件">
+                    <i class="fa-solid fa-file-export"></i> 导出 YOLO
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Body Workspace -->
+        <div class="app-workspace">
+            
+            <!-- Left Sidebar: Folder Input & Image Directory List -->
+            <aside class="sidebar left-sidebar">
+                <div class="sidebar-section">
+                    <h3><i class="fa-solid fa-folder-open"></i> 数据源配置</h3>
+                    <div class="folder-input-section-row">
+                        <label class="input-section-lbl">图像文件夹路径:</label>
+                        <div class="folder-input-group">
+                            <input type="text" id="image-folder-input" placeholder="输入或浏览本地图片文件夹" autocomplete="on">
+                            <button id="btn-browse-image" class="btn btn-icon-main" title="浏览文件系统"><i class="fa-solid fa-folder-open"></i></button>
+                        </div>
+                    </div>
+                    <div class="folder-input-section-row mt-8">
+                        <label class="input-section-lbl">点云文件夹路径 (选填):</label>
+                        <div class="folder-input-group">
+                            <input type="text" id="pcd-folder-input" placeholder="留空默认搜索图像同目录" autocomplete="on">
+                            <button id="btn-browse-pcd" class="btn btn-icon-main" title="浏览文件系统"><i class="fa-solid fa-folder-open"></i></button>
+                        </div>
+                    </div>
+                    <button id="load-folder-btn" class="btn btn-primary btn-full mt-10">
+                        <i class="fa-solid fa-arrows-rotate"></i> 载入并配对数据
+                    </button>
+                </div>
+
+                <div class="sidebar-section image-list-section flex-grow">
+                    <div class="section-header">
+                        <h3><i class="fa-solid fa-images"></i> 图片列表</h3>
+                        <span class="count-indicator" id="image-count">0</span>
+                    </div>
+                    <div class="search-box">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input type="text" id="image-search" placeholder="搜索图片...">
+                    </div>
+                    <ul class="image-list" id="image-list-container">
+                        <li class="empty-list-placeholder">请输入路径加载图片文件夹</li>
+                    </ul>
+                </div>
+            </aside>
+
+            <!-- Center Workspace: Split-screen container -->
+            <main class="workspace-split-container">
+                
+                <!-- Left Pane: 2D Bounding Box editor -->
+                <div class="canvas-workspace pane-2d" id="pane-2d">
+                    <!-- Floating canvas controls -->
+                    <div class="canvas-toolbar">
+                        <button id="tool-draw" class="toolbar-btn active" title="绘制矩形标注 (W)"><i class="fa-solid fa-square-plus"></i> 绘制 (W)</button>
+                        <button id="tool-pan" class="toolbar-btn" title="平移/缩放模式 (V/Space)"><i class="fa-solid fa-hand"></i> 平移 (V)</button>
+                        <div class="toolbar-divider"></div>
+                        <button id="zoom-in-btn" class="toolbar-btn" title="放大"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
+                        <button id="zoom-out-btn" class="toolbar-btn" title="缩小"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
+                        <button id="zoom-fit-btn" class="toolbar-btn" title="适应屏幕 (F)"><i class="fa-solid fa-expand"></i> 适应屏幕</button>
+                        <button id="zoom-100-btn" class="toolbar-btn" title="100% 原始大小"><i class="fa-solid fa-one"></i> 100%</button>
+                        <div class="toolbar-divider"></div>
+                        <button id="toggle-crosshair-btn" class="toolbar-btn active" title="切换十字辅助线"><i class="fa-solid fa-bullseye"></i> 辅助线</button>
+                        <div class="toolbar-divider"></div>
+                        <button id="toggle-pcd-panel-btn" class="toolbar-btn active" title="显示/隐藏 3D 点云视图"><i class="fa-solid fa-cube"></i> 3D 点云</button>
+                    </div>
+
+                    <!-- Canvas viewport container -->
+                    <div class="canvas-viewport" id="canvas-viewport">
+                        <canvas id="annotation-canvas"></canvas>
+                        <div id="loading-overlay" class="loading-overlay hidden">
+                            <div class="spinner"></div>
+                            <span>处理并载入图像中...</span>
+                        </div>
+                        <div id="no-image-overlay" class="no-image-overlay">
+                            <i class="fa-regular fa-image"></i>
+                            <p>请在左侧加载文件夹，并选择一张图片开始标注</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Pane: 3D Point Cloud viewer -->
+                <div class="pcd-workspace pane-3d" id="pane-3d">
+                    <!-- Point cloud toolbar -->
+                    <div class="canvas-toolbar pcd-toolbar">
+                        <span class="toolbar-title"><i class="fa-solid fa-cube"></i> 3D Point Cloud (PCD)</span>
+                        <div class="toolbar-divider"></div>
+                        <button id="pcd-reset-camera-btn" class="toolbar-btn" title="重置视角"><i class="fa-solid fa-video"></i> 重置视角</button>
+                        <div class="toolbar-divider"></div>
+                        <button id="pcd-clear-selection-btn" class="toolbar-btn" title="清空选择点"><i class="fa-solid fa-trash-can"></i> 清空选择</button>
+                        <div class="toolbar-divider"></div>
+                        <button id="pcd-manual-select-btn" class="toolbar-btn" title="手动配对 PCD 点云文件"><i class="fa-solid fa-file-circle-plus"></i> 手动配对</button>
+                        
+                        <div class="toolbar-divider"></div>
+                        <span class="toolbar-label"><i class="fa-solid fa-arrows-to-dot"></i> 尺寸:</span>
+                        <input type="range" id="pcd-point-size-slider" min="0.01" max="0.2" step="0.01" value="0.05" class="toolbar-slider" title="调整点大小">
+                        <span id="pcd-point-size-val" class="toolbar-value">0.05</span>
+                        
+                        <div class="toolbar-divider"></div>
+                        <span class="toolbar-label"><i class="fa-solid fa-palette"></i> 着色:</span>
+                        <select id="pcd-color-mode-select" class="toolbar-select" title="选择点云着色方式">
+                            <option value="single">统一青色</option>
+                            <option value="intensity" selected>反射率 (Intensity)</option>
+                            <option value="height">高度 (Height Z)</option>
+                            <option value="rgb">原始 RGB</option>
+                        </select>
+                    </div>
+                    
+                    <!-- WebGL Point cloud container -->
+                    <div class="pcd-viewport" id="pcd-viewport">
+                        <!-- Three.js renderer canvas will be inserted here -->
+                        <div id="pcd-loading" class="pcd-loading-overlay hidden">
+                            <div class="spinner"></div>
+                            <span>正在加载 3D 点云 PCD 文件...</span>
+                        </div>
+                        
+                        <div id="pcd-no-data" class="pcd-no-data-overlay">
+                            <i class="fa-solid fa-circle-exclamation"></i>
+                            <p>当前图片未配对 PCD 点云数据</p>
+                            <button id="btn-manual-pcd" class="btn btn-primary mt-8" style="background-color: var(--color-primary); color: white; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-weight: 500; font-size: 11px;"><i class="fa-solid fa-file-circle-plus"></i> 手动选择 PCD 文件</button>
+                        </div>
+                        
+                        <!-- Floating Point Selection overlay card -->
+                        <div class="pcd-overlay-card hidden" id="pcd-overlay-card">
+                            <div class="card-header">
+                                <span><i class="fa-solid fa-location-crosshairs"></i> 三维空间测量</span>
+                            </div>
+                            <div class="card-body">
+                                <div class="coord-row">
+                                    <span class="coord-lbl">点 A:</span>
+                                    <span class="coord-val" id="pcd-coord-a">未选取 (双击选取点)</span>
+                                </div>
+                                <div class="coord-row">
+                                    <span class="coord-lbl">点 B:</span>
+                                    <span class="coord-val" id="pcd-coord-b">未选取 (双击选取点)</span>
+                                </div>
+                                <div class="dist-row">
+                                    <span class="dist-lbl">欧氏距离 (D):</span>
+                                    <span class="dist-val" id="pcd-distance">-</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </main>
+
+            <!-- Right Sidebar: Fisheye Dewarp Parameters & Bounding Box List -->
+            <aside class="sidebar right-sidebar">
+                
+                <!-- Category Select -->
+                <div class="sidebar-section">
+                    <h3><i class="fa-solid fa-tags"></i> 标注类别</h3>
+                    <div class="category-selector" id="category-selector-container">
+                        <!-- Categories will be generated dynamically -->
+                    </div>
+                </div>
+
+                <!-- Fisheye Dewarp Controls -->
+                <div class="sidebar-section">
+                    <div class="section-header">
+                        <h3><i class="fa-solid fa-wand-magic-sparkles"></i> 鱼眼图像去畸变展开</h3>
+                        <label class="switch-toggle">
+                            <input type="checkbox" id="dewarp-toggle">
+                            <span class="slider round"></span>
+                        </label>
+                    </div>
+                    
+                    <div class="dewarp-controls-body disabled" id="dewarp-controls-group">
+                        <div class="control-row">
+                            <label>展开类型:</label>
+                            <select id="dewarp-type-select">
+                                <option value="cylindrical">柱面投影展开 (Cylindrical)</option>
+                                <option value="rectilinear">透视去畸变 (Rectilinear)</option>
+                            </select>
+                        </div>
+
+                        <!-- Param: Center X Offset -->
+                        <div class="control-slider-group">
+                            <div class="slider-header">
+                                <span>中心 X 偏移 (Cx)</span>
+                                <span class="slider-value" id="val-cx">0</span>
+                            </div>
+                            <input type="range" id="slider-cx" min="-500" max="500" value="0" step="1">
+                        </div>
+
+                        <!-- Param: Center Y Offset -->
+                        <div class="control-slider-group">
+                            <div class="slider-header">
+                                <span>中心 Y 偏移 (Cy)</span>
+                                <span class="slider-value" id="val-cy">0</span>
+                            </div>
+                            <input type="range" id="slider-cy" min="-500" max="500" value="0" step="1">
+                        </div>
+
+                        <!-- Param: Radius (for cylindrical) -->
+                        <div class="control-slider-group" id="group-radius">
+                            <div class="slider-header">
+                                <span>半径因子 (Radius Scale)</span>
+                                <span class="slider-value" id="val-radius">1.0</span>
+                            </div>
+                            <input type="range" id="slider-radius" min="0.1" max="2.0" value="1.0" step="0.05">
+                        </div>
+
+                        <!-- Param: FOV / Scale (for cylindrical) -->
+                        <div class="control-slider-group" id="group-fov">
+                            <div class="slider-header">
+                                <span>视场角因子 (FOV Scale)</span>
+                                <span class="slider-value" id="val-fov">1.0</span>
+                            </div>
+                            <input type="range" id="slider-fov" min="0.1" max="2.5" value="1.0" step="0.05">
+                        </div>
+
+                        <!-- Param: Strength (for rectilinear) -->
+                        <div class="control-slider-group hidden" id="group-strength">
+                            <div class="slider-header">
+                                <span>纠正强度 (Strength)</span>
+                                <span class="slider-value" id="val-strength">0.5</span>
+                            </div>
+                            <input type="range" id="slider-strength" min="-1.5" max="1.5" value="0.5" step="0.05">
+                        </div>
+
+                        <!-- Param: Zoom (for rectilinear) -->
+                        <div class="control-slider-group hidden" id="group-zoom">
+                            <div class="slider-header">
+                                <span>缩放适配 (Zoom)</span>
+                                <span class="slider-value" id="val-zoom">1.0</span>
+                            </div>
+                            <input type="range" id="slider-zoom" min="0.5" max="3.0" value="1.0" step="0.05">
+                        </div>
+
+                        <button id="reset-dewarp-btn" class="btn btn-secondary-outline btn-full">
+                            <i class="fa-solid fa-rotate-left"></i> 重置畸变参数
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Annotation Box List on Current Image -->
+                <div class="sidebar-section flex-grow annotation-list-section">
+                    <div class="section-header">
+                        <h3><i class="fa-solid fa-list-check"></i> 当前标注列表</h3>
+                        <span class="count-badge" id="annotation-count">0</span>
+                    </div>
+                    <div class="annotation-list-scroll">
+                        <ul class="box-list" id="box-list-container">
+                            <li class="empty-list-placeholder">当前图片暂无标注</li>
+                        </ul>
+                    </div>
+                    <button id="clear-annotations-btn" class="btn btn-danger-outline btn-full hidden">
+                        <i class="fa-solid fa-trash-can"></i> 清空当前标注
+                    </button>
+                </div>
+            </aside>
+        </div>
+
+        <!-- Footer Status Bar -->
+        <footer class="app-status-bar">
+            <div class="status-item">
+                <span class="status-label">鼠标位置:</span>
+                <span class="status-value" id="status-coords">X: -, Y: -</span>
+            </div>
+            <div class="status-item">
+                <span class="status-label">原始尺寸:</span>
+                <span class="status-value" id="status-resolution">0 x 0 px</span>
+            </div>
+            <div class="status-item">
+                <span class="status-label">当前显示:</span>
+                <span class="status-value" id="status-scale">100%</span>
+            </div>
+            <div class="status-item flex-grow text-right">
+                <span class="keyboard-hint"><i class="fa-solid fa-keyboard"></i> A/← 上一张 | D/→ 下一张 | Del 删除选中 | 双击点云选点 | 鼠标中/右键拖拽旋转/平移点云</span>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Folder Browser Modal Dialog -->
+    <div id="folder-browser-modal" class="modal-overlay hidden">
+        <div class="modal-container">
+            <div class="modal-header">
+                <h3><i class="fa-solid fa-folder-tree"></i> 本地文件系统浏览器</h3>
+                <button id="modal-close-btn" class="modal-close-btn">&times;</button>
+            </div>
+            
+            <div class="modal-current-path-row">
+                <span class="path-lbl">当前路径:</span>
+                <span id="modal-current-path-val" class="path-val">/</span>
+            </div>
+            
+            <div class="modal-body">
+                <div class="modal-toolbar-row">
+                    <button id="modal-btn-parent" class="btn btn-secondary btn-sm" title="返回上级目录"><i class="fa-solid fa-turn-up"></i> 返回上级</button>
+                    <button id="modal-btn-home" class="btn btn-secondary btn-sm" title="回到用户主目录"><i class="fa-solid fa-house-user"></i> 主目录</button>
+                </div>
+                <div class="modal-dir-list-container">
+                    <ul id="modal-dir-list" class="modal-dir-list">
+                        <!-- Directories generated dynamically -->
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="modal-footer">
+                <button id="modal-cancel-btn" class="btn btn-secondary">取消</button>
+                <button id="modal-confirm-btn" class="btn btn-primary">选择当前目录</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script imports -->
+    <script src="app.js"></script>
+</body>
+</html>

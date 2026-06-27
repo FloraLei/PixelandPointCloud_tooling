@@ -1,0 +1,22 @@
+{
+    "annotations": {
+        "road_scene.jpg": [
+            {
+                "id": "box_1782528568826_931",
+                "box": [
+                    146.8599033816425,
+                    186.3768115942029,
+                    188.59903381642513,
+                    72.65700483091788
+                ],
+                "category": "轿车",
+                "image_width": 800,
+                "image_height": 600
+            }
+        ]
+    },
+    "manual_pcds": {
+        "road_scene.jpg": "/home/fuyue/Workspace/pixelreference/test_images/only_pcd/road_scene.pcd",
+        "fisheye_concentric.jpg": "/home/fuyue/Workspace/pixelreference/test_images/only_pcd/road_scene.pcd"
+    }
+}
